@@ -15,6 +15,8 @@ const float GRAVITY = 1500.0f;   // px/s^2
 const float MOVE_SPEED = 240.0f; // px/s
 const float JUMP_SPEED = 650.0f; // initial jump velocity
 
+// SDL_Rect gCamera = {0, 0, WINDOW_W, WINDOW_H};
+
 struct Vec2 { float x, y; };
 struct Rect { float x, y, w, h; };
 
@@ -205,8 +207,8 @@ int main(int argc, char** argv) {
         }
 
         // Calculate Camera View
-        camera.x = player.x + player.w / 2 - WINDOW_W / 2;
-        camera.y = player.y + player.h / 2 - WINDOW_H / 2;
+        camera.x = player.pos.x + player.w / 2 - WINDOW_W / 2;
+        camera.y = player.pos.y + player.h / 2 - WINDOW_H / 2;
 
         // Rendering
         SDL_SetRenderDrawColor(ren, 120, 200, 255, 255); // sky-ish
@@ -214,64 +216,64 @@ int main(int argc, char** argv) {
 
         // Draw platforms (stone)
         SDL_SetRenderDrawColor(ren, 120, 110, 100, 255);
-        for (const Rect& p : platforms) drawRect(ren, p.x, p.y, p.w, p.h);
+        for (const Rect& p : platforms) drawRectWithCameraOffset(ren, p.x, p.y, p.w, p.h, camera);
 
         // Draw a simple background horizon shadow
         SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 30);
-        drawRect(ren, 0, WINDOW_H - 40, WINDOW_W, 6);
+        drawRectWithCameraOffset(ren, 0, WINDOW_H - 40, WINDOW_W, 6, camera);
 
         // Draw "Mario" using primitive geometry
         float x = player.pos.x;
         float y = player.pos.y;
         // body (red shirt)
         SDL_SetRenderDrawColor(ren, 180, 25, 25, 255);
-        drawRect(ren, x + 4, y + 18, player.w - 8, player.h - 18);
+        drawRectWithCameraOffset(ren, x + 4, y + 18, player.w - 8, player.h - 18, camera);
 
         // overalls (blue)
         SDL_SetRenderDrawColor(ren, 35, 90, 170, 255);
         // bib
-        drawRect(ren, x + 4, y + 18, player.w - 8, (player.h - 18) * 0.45f);
+        drawRectWithCameraOffset(ren, x + 4, y + 18, player.w - 8, (player.h - 18) * 0.45f, camera);
         // straps
-        drawRect(ren, x + 8, y + 16, 6, 8);
-        drawRect(ren, x + player.w - 8 - 6, y + 16, 6, 8);
+        drawRectWithCameraOffset(ren, x + 8, y + 16, 6, 8, camera);
+        drawRectWithCameraOffset(ren, x + player.w - 8 - 6, y + 16, 6, 8, camera);
 
         // legs (two rectangles, animate slightly)
         float legOffset = (player.frame == 0) ? -2.0f : 2.0f;
-        drawRect(ren, x + 6 + legOffset, y + player.h - 14, 10, 12);
-        drawRect(ren, x + player.w - 16 - legOffset, y + player.h - 14, 10, 12);
+        drawRectWithCameraOffset(ren, x + 6 + legOffset, y + player.h - 14, 10, 12, camera);
+        drawRectWithCameraOffset(ren, x + player.w - 16 - legOffset, y + player.h - 14, 10, 12, camera);
 
         // shoes (dark)
         SDL_SetRenderDrawColor(ren, 40, 30, 20, 255);
-        drawRect(ren, x + 4 + legOffset, y + player.h - 6, 14, 6);
-        drawRect(ren, x + player.w - 18 - legOffset, y + player.h - 6, 14, 6);
+        drawRectWithCameraOffset(ren, x + 4 + legOffset, y + player.h - 6, 14, 6, camera);
+        drawRectWithCameraOffset(ren, x + player.w - 18 - legOffset, y + player.h - 6, 14, 6, camera);
 
         // head (skin)
         SDL_SetRenderDrawColor(ren, 240, 200, 160, 255);
-        drawRect(ren, x + 6, y + 2, player.w - 12, 18);
+        drawRectWithCameraOffset(ren, x + 6, y + 2, player.w - 12, 18, camera);
 
         // hat (red top)
         SDL_SetRenderDrawColor(ren, 180, 25, 25, 255);
-        drawRect(ren, x + 4, y - 4, player.w - 8, 10);
+        drawRectWithCameraOffset(ren, x + 4, y - 4, player.w - 8, 10, camera);
         // hat brim
-        drawRect(ren, x + 2, y + 6, player.w - 4, 4);
+        drawRectWithCameraOffset(ren, x + 2, y + 6, player.w - 4, 4, camera);
 
         // eye (simple filled circle)
         SDL_SetRenderDrawColor(ren, 30, 30, 30, 255);
         int eyeX = int(std::round(x + player.w*0.6f));
         int eyeY = int(std::round(y + 12));
-        drawFilledCircle(ren, eyeX, eyeY, 2);
+        drawFilledCircleWithCameraOffset(ren, eyeX, eyeY, 2, camera);
 
         // moustache (three small dark rectangles)
         SDL_SetRenderDrawColor(ren, 40, 30, 20, 255);
-        drawRect(ren, x + 8, y + 12, 8, 3);
-        drawRect(ren, x + 16, y + 13, 8, 3);
-        drawRect(ren, x + 24, y + 12, 6, 3);
+        drawRectWithCameraOffset(ren, x + 8, y + 12, 8, 3, camera);
+        drawRectWithCameraOffset(ren, x + 16, y + 13, 8, 3, camera);
+        drawRectWithCameraOffset(ren, x + 24, y + 12, 6, 3, camera);
 
         // simple shadow under player
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 80);
         float shadowW = player.w * 0.9f;
-        drawRect(ren, x + (player.w - shadowW)/2.0f, player.pos.y + player.h + 4, shadowW, 6);
+        drawRectWithCameraOffset(ren, x + (player.w - shadowW)/2.0f, player.pos.y + player.h + 4, shadowW, 6, camera);
 
         SDL_RenderPresent(ren);
     }
