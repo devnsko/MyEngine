@@ -1,0 +1,283 @@
+// minimal_mario.cpp
+// Minimal "Mario" using geometry with SDL2.
+// Single-file example: player made of rectangles + a circle (eye).
+// Controls: ←/→ or A/D, Jump: Space/W/Up, Quit: Esc or window close.
+
+#include <SDL2/SDL.h>
+#include <vector>
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+
+const int WINDOW_W = 800;
+const int WINDOW_H = 600;
+const float GRAVITY = 1500.0f;   // px/s^2
+const float MOVE_SPEED = 240.0f; // px/s
+const float JUMP_SPEED = 650.0f; // initial jump velocity
+
+struct Vec2 { float x, y; };
+struct Rect { float x, y, w, h; };
+
+struct Player {
+    Vec2 pos;
+    Vec2 vel;
+    float w, h;
+    bool onGround;
+    // draw state (simple two-frame run)
+    int frame;
+    float frameTimer;
+};
+
+static void drawRect(SDL_Renderer* r, float x, float y, float w, float h) {
+    SDL_Rect rr{ int(std::round(x)), int(std::round(y)), int(std::round(w)), int(std::round(h)) };
+    SDL_RenderFillRect(r, &rr);
+}
+
+static void drawRectWithCameraOffset(SDL_Renderer* r, float x, float y, float w, float h, SDL_Rect camera){
+    x -= camera.x;
+    y -= camera.y;
+    drawRect(r, x, y, w, h);
+}
+
+// filled circle (mid-sized) - simple midpoint circle fill (not highly optimized but fine for demo)
+static void drawFilledCircle(SDL_Renderer* renderer, int cx, int cy, int radius) {
+    for (int dy = -radius; dy <= radius; ++dy) {
+        int dxLimit = (int)std::floor(std::sqrt(radius*radius - dy*dy));
+        SDL_RenderDrawLine(renderer, cx - dxLimit, cy + dy, cx + dxLimit, cy + dy);
+    }
+}
+
+static void drawFilledCircleWithCameraOffset(SDL_Renderer* renderer, int cx, int cy, int radius, SDL_Rect camera) {
+    cx -= camera.x;
+    cy -= camera.y;
+    drawFilledCircle(renderer, cx, cy, radius);
+}
+
+static bool aabbOverlap(const Rect& a, const Rect& b) {
+    return !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+}
+
+// Slide the player out of collision and set vertical/horizontal adjustments.
+// Simple AABB resolution: check previous position along each axis separately.
+static void resolveCollision(Player& p, const Rect& platform, const Vec2& prevPos) {
+    Rect pr{ p.pos.x, p.pos.y, p.w, p.h };
+    Rect prevRect{ prevPos.x, prevPos.y, p.w, p.h };
+    // If intersecting now
+    if (!aabbOverlap(pr, platform)) return;
+
+    // Compute penetration on both axes
+    float overlapLeft  = (pr.x + pr.w) - platform.x;
+    float overlapRight = (platform.x + platform.w) - pr.x;
+    float overlapTop   = (pr.y + pr.h) - platform.y;
+    float overlapBottom= (platform.y + platform.h) - pr.y;
+
+    // If previous position was to the left or right, resolve horizontally first
+    if (prevRect.x + prevRect.w <= platform.x) {
+        // came from left
+        p.pos.x = platform.x - p.w - 0.001f;
+        p.vel.x = 0;
+    } else if (prevRect.x >= platform.x + platform.w) {
+        // came from right
+        p.pos.x = platform.x + platform.w + 0.001f;
+        p.vel.x = 0;
+    } else if (prevRect.y + prevRect.h <= platform.y) {
+        // landed on top
+        p.pos.y = platform.y - p.h - 0.001f;
+        p.vel.y = 0;
+        p.onGround = true;
+    } else if (prevRect.y >= platform.y + platform.h) {
+        // hit from below
+        p.pos.y = platform.y + platform.h + 0.001f;
+        p.vel.y = 0;
+    } else {
+        // fallback: choose smallest penetration
+        float minPen = std::min({overlapLeft, overlapRight, overlapTop, overlapBottom});
+        if (minPen == overlapLeft) { p.pos.x = platform.x - p.w - 0.001f; p.vel.x = 0; }
+        else if (minPen == overlapRight) { p.pos.x = platform.x + platform.w + 0.001f; p.vel.x = 0; }
+        else if (minPen == overlapTop) { p.pos.y = platform.y - p.h - 0.001f; p.vel.y = 0; p.onGround = true; }
+        else { p.pos.y = platform.y + platform.h + 0.001f; p.vel.y = 0; }
+    }
+}
+
+int main(int argc, char** argv) {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
+        std::cerr << "SDL_Init error: " << SDL_GetError() << "\n";
+        return 1;
+    }
+
+    SDL_Window* win = SDL_CreateWindow("Minimal Mario (Geometry)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WINDOW_W, WINDOW_H, SDL_WINDOW_SHOWN);
+    if (!win) {
+        std::cerr << "CreateWindow error: " << SDL_GetError() << "\n";
+        SDL_Quit();
+        return 1;
+    }
+    SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!ren) {
+        std::cerr << "CreateRenderer error: " << SDL_GetError() << "\n";
+        SDL_DestroyWindow(win);
+        SDL_Quit();
+        return 1;
+    }
+
+    SDL_Rect camera = {0, 0, WINDOW_W, WINDOW_H};
+    
+    // Create a simple level with platforms
+    std::vector<Rect> platforms;
+    platforms.push_back({0, WINDOW_H - 40, (float)WINDOW_W, 40}); // ground
+    platforms.push_back({160, WINDOW_H - 160, 200, 20});
+    platforms.push_back({420, WINDOW_H - 260, 160, 20});
+    platforms.push_back({620, WINDOW_H - 360, 120, 20});
+    platforms.push_back({40, WINDOW_H - 300, 110, 20});
+
+    Player player;
+    player.w = 36; player.h = 48;
+    player.pos = {80.0f, (float)WINDOW_H - 40 - player.h}; // on ground
+    player.vel = {0,0};
+    player.onGround = true;
+    player.frame = 0;
+    player.frameTimer = 0.0f;
+
+    bool running = true;
+    Uint64 lastTicks = SDL_GetPerformanceCounter();
+    const double perfFreq = (double)SDL_GetPerformanceFrequency();
+
+    while (running) {
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_QUIT) running = false;
+            if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
+        }
+
+        // timing
+        Uint64 now = SDL_GetPerformanceCounter();
+        double dt = (now - lastTicks) / perfFreq;
+        lastTicks = now;
+        if (dt > 0.05) dt = 0.05; // clamp for large hiccups
+
+        // Input
+        const Uint8* ks = SDL_GetKeyboardState(NULL);
+        float move = 0.0f;
+        if (ks[SDL_SCANCODE_LEFT] || ks[SDL_SCANCODE_A]) move -= 1.0f;
+        if (ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D]) move += 1.0f;
+
+        // Horizontal movement
+        player.vel.x = move * MOVE_SPEED;
+
+        // Jump
+        if ((ks[SDL_SCANCODE_SPACE] || ks[SDL_SCANCODE_W] || ks[SDL_SCANCODE_UP]) && player.onGround) {
+            player.vel.y = -JUMP_SPEED;
+            player.onGround = false;
+        }
+
+        // Apply gravity
+        player.vel.y += GRAVITY * (float)dt;
+
+        // Integrate position
+        Vec2 prevPos = player.pos;
+        player.pos.x += player.vel.x * (float)dt;
+        player.pos.y += player.vel.y * (float)dt;
+
+        // Basic world bounds
+        if (player.pos.x < 0) { player.pos.x = 0; player.vel.x = 0; }
+        if (player.pos.x + player.w > WINDOW_W) { player.pos.x = WINDOW_W - player.w; player.vel.x = 0; }
+        if (player.pos.y + player.h > WINDOW_H) {
+            player.pos.y = WINDOW_H - player.h;
+            player.vel.y = 0;
+            player.onGround = true;
+        }
+
+        // Reset ground flag; will re-set during collision resolution if standing on something
+        player.onGround = false;
+
+        // Collision with platforms — resolve individually (naive but fine for demo)
+        for (const Rect& plat : platforms) {
+            Rect pr{ player.pos.x, player.pos.y, player.w, player.h };
+            if (aabbOverlap(pr, plat)) {
+                resolveCollision(player, plat, prevPos);
+            }
+        }
+
+        // Simple animation frame (for "legs" movement)
+        player.frameTimer += (float)dt;
+        if (player.frameTimer > 0.12f) {
+            player.frame = (player.frame + 1) & 1;
+            player.frameTimer = 0.0f;
+        }
+
+        // Calculate Camera View
+        camera.x = player.x + player.w / 2 - WINDOW_W / 2;
+        camera.y = player.y + player.h / 2 - WINDOW_H / 2;
+
+        // Rendering
+        SDL_SetRenderDrawColor(ren, 120, 200, 255, 255); // sky-ish
+        SDL_RenderClear(ren);
+
+        // Draw platforms (stone)
+        SDL_SetRenderDrawColor(ren, 120, 110, 100, 255);
+        for (const Rect& p : platforms) drawRect(ren, p.x, p.y, p.w, p.h);
+
+        // Draw a simple background horizon shadow
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 30);
+        drawRect(ren, 0, WINDOW_H - 40, WINDOW_W, 6);
+
+        // Draw "Mario" using primitive geometry
+        float x = player.pos.x;
+        float y = player.pos.y;
+        // body (red shirt)
+        SDL_SetRenderDrawColor(ren, 180, 25, 25, 255);
+        drawRect(ren, x + 4, y + 18, player.w - 8, player.h - 18);
+
+        // overalls (blue)
+        SDL_SetRenderDrawColor(ren, 35, 90, 170, 255);
+        // bib
+        drawRect(ren, x + 4, y + 18, player.w - 8, (player.h - 18) * 0.45f);
+        // straps
+        drawRect(ren, x + 8, y + 16, 6, 8);
+        drawRect(ren, x + player.w - 8 - 6, y + 16, 6, 8);
+
+        // legs (two rectangles, animate slightly)
+        float legOffset = (player.frame == 0) ? -2.0f : 2.0f;
+        drawRect(ren, x + 6 + legOffset, y + player.h - 14, 10, 12);
+        drawRect(ren, x + player.w - 16 - legOffset, y + player.h - 14, 10, 12);
+
+        // shoes (dark)
+        SDL_SetRenderDrawColor(ren, 40, 30, 20, 255);
+        drawRect(ren, x + 4 + legOffset, y + player.h - 6, 14, 6);
+        drawRect(ren, x + player.w - 18 - legOffset, y + player.h - 6, 14, 6);
+
+        // head (skin)
+        SDL_SetRenderDrawColor(ren, 240, 200, 160, 255);
+        drawRect(ren, x + 6, y + 2, player.w - 12, 18);
+
+        // hat (red top)
+        SDL_SetRenderDrawColor(ren, 180, 25, 25, 255);
+        drawRect(ren, x + 4, y - 4, player.w - 8, 10);
+        // hat brim
+        drawRect(ren, x + 2, y + 6, player.w - 4, 4);
+
+        // eye (simple filled circle)
+        SDL_SetRenderDrawColor(ren, 30, 30, 30, 255);
+        int eyeX = int(std::round(x + player.w*0.6f));
+        int eyeY = int(std::round(y + 12));
+        drawFilledCircle(ren, eyeX, eyeY, 2);
+
+        // moustache (three small dark rectangles)
+        SDL_SetRenderDrawColor(ren, 40, 30, 20, 255);
+        drawRect(ren, x + 8, y + 12, 8, 3);
+        drawRect(ren, x + 16, y + 13, 8, 3);
+        drawRect(ren, x + 24, y + 12, 6, 3);
+
+        // simple shadow under player
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 80);
+        float shadowW = player.w * 0.9f;
+        drawRect(ren, x + (player.w - shadowW)/2.0f, player.pos.y + player.h + 4, shadowW, 6);
+
+        SDL_RenderPresent(ren);
+    }
+
+    SDL_DestroyRenderer(ren);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return 0;
+}
