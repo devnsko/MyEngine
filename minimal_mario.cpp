@@ -9,6 +9,8 @@
 #include <cmath>
 #include <iostream>
 
+using namespace std;
+
 const int WINDOW_W = 800;
 const int WINDOW_H = 600;
 const float GRAVITY = 1500.0f;   // px/s^2
@@ -19,9 +21,69 @@ const float JUMP_SPEED = 650.0f; // initial jump velocity
 
 struct Vec2 { float x, y; };
 struct Rect { float x, y, w, h; };
+struct Color { float r, g, b; };
 
-struct Player {
+inline Vec2 operator+(const Vec2& a, const Vec2& b) {
+    return {a.x + b.x, a.y + b.y};
+}
+inline Vec2 operator-(const Vec2& a, const Vec2& b) {
+    return {a.x - b.x, a.y - b.y};
+}
+inline Vec2 operator*(const Vec2& v, float s) {
+    return {v.x * s, v.y * s};
+}
+inline Vec2 operator*(float s, const Vec2& v) {
+    return {v.x * s, v.y * s};
+}
+inline Vec2 operator/(const Vec2& v, float s) {
+    return {v.x / s, v.y / s};
+}
+
+struct Object;
+struct Layer;
+struct Player;
+struct Camera;
+struct Map;
+struct MapTile;
+
+struct Object {
     Vec2 pos;
+    std::vector<Object*> children;
+    Object* parent;
+
+    void AddChild(Object* child) {
+        children.push_back(child);
+        child->parent = this;
+    }
+
+    void AddChildren(std::initializer_list<Object*> children) {
+        for (Object* obj : children) AddChild(obj);
+    }
+
+    void printTree(int level = 0) {
+        std::cout << std::string(level, '|') << " " << typeid(*this).name() << "\n";
+        if (this->children.empty()) return;
+        for (Object* el : this->children ) {
+            el->printTree(level+1);
+        }
+    }
+
+    void SetParent(Object* parent) {
+        parent->AddChild(this);
+    }
+};
+
+struct Layer : Object {
+    bool collisions;
+    int index;
+    static int layerCount;
+
+    Layer() : collisions(false), index(layerCount++) {}
+    Layer(bool collisions) : collisions(collisions), index(layerCount++) {}
+    Layer(int index, bool collisions) : collisions(collisions), index(index) {}
+};
+
+struct Player : Object {
     Vec2 vel;
     float w, h;
     bool onGround;
@@ -30,14 +92,52 @@ struct Player {
     float frameTimer;
 };
 
+struct Camera : Object {
+    float w, h;
+    Vec2 offset;
+    Vec2 vel;
+};
+
+struct Map : Object {
+    Vec2 tileSize;
+    std::vector<MapTile*> tiles;
+};
+
+struct MapTile {
+    Map* parent;
+    Vec2 index;
+    float w, h;
+    Color color;
+    // TODO: texture
+};
+
+int Layer::layerCount = 0;
+
+void smoothDampCamera(Vec2& cam, Vec2 target, Vec2& vel,
+                float smoothTime, float dt)
+{
+    if (smoothTime < 1e-4f) { cam = target; vel = {0,0}; return; }
+
+    float omega = 2.0f / smoothTime;
+    float x = omega * dt;
+    float exp = 1.0f / (1.0f + x + 0.48f*x*x + 0.235f*x*x*x);
+
+    Vec2 change = cam - target;
+    Vec2 temp = (vel + change * omega) * dt;
+
+    vel = (vel - temp * omega) * exp;
+    cam = target + (change + temp) * exp;
+}
+
+
 static void drawRect(SDL_Renderer* r, float x, float y, float w, float h) {
     SDL_Rect rr{ int(std::round(x)), int(std::round(y)), int(std::round(w)), int(std::round(h)) };
     SDL_RenderFillRect(r, &rr);
 }
 
-static void drawRectWithCameraOffset(SDL_Renderer* r, float x, float y, float w, float h, SDL_Rect camera){
-    x -= camera.x;
-    y -= camera.y;
+static void drawRectWithCameraOffset(SDL_Renderer* r, float x, float y, float w, float h, Camera camera){
+    x -= camera.pos.x + camera.offset.x;
+    y -= camera.pos.y + camera.offset.y;
     drawRect(r, x, y, w, h);
 }
 
@@ -49,9 +149,9 @@ static void drawFilledCircle(SDL_Renderer* renderer, int cx, int cy, int radius)
     }
 }
 
-static void drawFilledCircleWithCameraOffset(SDL_Renderer* renderer, int cx, int cy, int radius, SDL_Rect camera) {
-    cx -= camera.x;
-    cy -= camera.y;
+static void drawFilledCircleWithCameraOffset(SDL_Renderer* renderer, int cx, int cy, int radius, Camera camera) {
+    cx -= camera.pos.x + camera.offset.x;
+    cy -= camera.pos.y + camera.offset.y;
     drawFilledCircle(renderer, cx, cy, radius);
 }
 
@@ -121,8 +221,28 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    SDL_Rect camera = {0, 0, WINDOW_W, WINDOW_H};
+    Object root;
+    Layer layer_base;
+    Layer layer_ground = Layer(true);
+    Layer layer_player = Layer(true);
+    Layer layer_ui;
+
+    root.AddChildren({ &layer_base, &layer_ground, &layer_player, &layer_ui});
+
+    Camera camera;
+    layer_base.AddChild(&camera);
     
+    camera.h = WINDOW_H;
+    camera.w = WINDOW_W;
+    camera.pos = {0, 0};
+    camera.offset = {-camera.w/2.0f, -camera.h/2.0f};
+
+    // Create Map
+    Map map;
+    layer_ground.AddChild(&map);
+
+    // TODO: MAP
+
     // Create a simple level with platforms
     std::vector<Rect> platforms;
     platforms.push_back({0, WINDOW_H - 40, (float)WINDOW_W, 40}); // ground
@@ -180,18 +300,18 @@ int main(int argc, char** argv) {
         player.pos.y += player.vel.y * (float)dt;
 
         // Basic world bounds
-        if (player.pos.x < 0) { player.pos.x = 0; player.vel.x = 0; }
-        if (player.pos.x + player.w > WINDOW_W) { player.pos.x = WINDOW_W - player.w; player.vel.x = 0; }
-        if (player.pos.y + player.h > WINDOW_H) {
-            player.pos.y = WINDOW_H - player.h;
-            player.vel.y = 0;
-            player.onGround = true;
-        }
+        // if (player.pos.x < 0) { player.pos.x = 0; player.vel.x = 0; }
+        // if (player.pos.x + player.w > WINDOW_W) { player.pos.x = WINDOW_W - player.w; player.vel.x = 0; }
+        // if (player.pos.y + player.h > WINDOW_H) {
+        //     player.pos.y = WINDOW_H - player.h;
+        //     player.vel.y = 0;
+        //     player.onGround = true;
+        // }
 
         // Reset ground flag; will re-set during collision resolution if standing on something
         player.onGround = false;
 
-        // Collision with platforms — resolve individually (naive but fine for demo)
+        // Collision — resolve individually (naive but fine for demo)
         for (const Rect& plat : platforms) {
             Rect pr{ player.pos.x, player.pos.y, player.w, player.h };
             if (aabbOverlap(pr, plat)) {
@@ -207,8 +327,11 @@ int main(int argc, char** argv) {
         }
 
         // Calculate Camera View
-        camera.x = player.pos.x + player.w / 2 - WINDOW_W / 2;
-        camera.y = player.pos.y + player.h / 2 - WINDOW_H / 2;
+        // camera.x = player.pos.x + player.w / 2 - WINDOW_W / 2;
+        // camera.y = player.pos.y + player.h / 2 - WINDOW_H / 2;
+        smoothDampCamera(camera.pos, player.pos, camera.vel, 0.3f, dt);
+        // cout << "camera( x: " << camera.pos.x << ", y: " << camera.pos.y << ")" << endl;
+        // cout << "player( x: " << player.pos.x << ", y: " << player.pos.y << ")" << endl;
 
         // Rendering
         SDL_SetRenderDrawColor(ren, 120, 200, 255, 255); // sky-ish
@@ -277,6 +400,8 @@ int main(int argc, char** argv) {
 
         SDL_RenderPresent(ren);
     }
+
+    root.printTree();
 
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
