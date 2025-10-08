@@ -1,27 +1,35 @@
-// minimal_mario.cpp
-// Minimal "Mario" using geometry with SDL2.
-// Single-file example: player made of rectangles + a circle (eye).
-// Controls: ←/→ or A/D, Jump: Space/W/Up, Quit: Esc or window close.
-
 #include <SDL2/SDL.h>
 #include <vector>
+#include <memory>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <typeinfo>
+#include <initializer_list>
 
 using namespace std;
 
 const int WINDOW_W = 800;
 const int WINDOW_H = 600;
-const float GRAVITY = 1500.0f;   // px/s^2
-const float MOVE_SPEED = 240.0f; // px/s
-const float JUMP_SPEED = 650.0f; // initial jump velocity
-
-// SDL_Rect gCamera = {0, 0, WINDOW_W, WINDOW_H};
 
 struct Vec2 { float x, y; };
-struct Rect { float x, y, w, h; };
-struct Color { float r, g, b; };
+struct Vec3 { float x, y, z; };
+struct Rect { 
+    float x, y, w, h; 
+    Rect(float x, float y, float w, float h) : x(x), y(y), w(w), h(h) {}
+};
+
+struct Bounds { 
+    Vec2 size, offset; 
+    Bounds(Vec2 size = {1, 1}, Vec2 offset = {0, 0}) : size(size), offset(offset) {}
+};
+
+struct Color { 
+    float r, g, b, a;
+    Color() : a(255) {}
+    Color(float r, float g, float b) : r(r), g(g), b(b) {}
+    Color(float r, float g, float b, float a) : r(r), g(g), b(b), a(a) {}
+};
 
 inline Vec2 operator+(const Vec2& a, const Vec2& b) {
     return {a.x + b.x, a.y + b.y};
@@ -41,25 +49,162 @@ inline Vec2 operator/(const Vec2& v, float s) {
 
 struct Object;
 struct Layer;
-struct Player;
 struct Camera;
 struct Map;
 struct MapTile;
+struct Renderer;
+struct RectRenderer;
+struct Script;
+struct Transform;
+struct Component;
+
+vector<Renderer*> render_list;
+vector<Script*> script_list;
+SDL_Renderer* gRen;
+
+
+static void drawRect(SDL_Renderer* r, float x, float y, float w, float h) {
+    SDL_Rect rr{ int(std::round(x)), int(std::round(y)), int(std::round(w)), int(std::round(h)) };
+    SDL_RenderFillRect(r, &rr);
+}
+
+struct Component {
+    Object* object = nullptr;
+
+    void setObject(Object* obj) {
+        object = obj;
+    }
+    void removeComponent() {
+        object = nullptr;
+        delete this;
+    }
+
+    bool enabled = true;
+    bool isEnabled() const { return enabled; }
+    void enable(bool enable) { enabled = enable; }
+    virtual ~Component() = default;
+    virtual void onAddedComponent() {}
+};
+
+struct Script : Component {
+    virtual void Init() {}
+    virtual void EarlyInit() {}
+    virtual void LateInit() {}
+    virtual void Cycle() {}
+    virtual void EarlyCycle() {}
+    virtual void LateCycle() {}
+
+    void onAddedComponent() {
+        script_list.push_back(this);
+    }
+};
+
+struct Transform : Component {
+    Vec2 pos;
+    Vec2 scale;
+    Vec2 rotate;
+
+    Transform() : pos({0, 0}), scale({1, 1}), rotate({0, 0}) {}
+    Transform(Vec2 pos = {0, 0}, Vec2 scale = {1, 1}, Vec2 rotate = {0, 0}) : pos(pos), scale(scale), rotate(rotate) {}
+
+    // in (x%, y%) for example: (50%, 100%) -> center down 
+    // (0%, 0%) left up
+    // (0%, 100%) left down
+    // (100%, 0%) right up
+    // (100%, 100%) right down
+    // Vec2 pivot; 
+};
+
+struct Collider : Component {
+    bool trigger = false;
+    virtual ~Collider() = default;
+};
+
+struct BoxCollider : Collider {
+    Bounds bounds;
+    BoxCollider() : bounds({1, 1}, {0, 0}) {}
+};
+
+struct Renderer : Component {
+    virtual void render() = 0;
+    virtual ~Renderer() = default;
+    SDL_Renderer* ren = gRen;
+
+    void onAddedComponent() {
+        render_list.push_back(this);
+    }
+};
+
+struct RectRenderer : Renderer {
+    Rect* rect;
+    Color color;
+
+    RectRenderer() : rect(new Rect(0, 0, 1, 1)), color(Color(255, 255, 255, 255)) {}
+
+    RectRenderer(Rect* rect, Color color) : 
+    rect(rect), color(color) {
+        this->ren = gRen;
+    }
+
+    void render() {
+        SDL_SetRenderDrawColor(ren, color.r, color.g, color.b, color.a);
+        drawRect(ren, rect->x, rect->y, rect->w, rect->h);
+    }
+};
 
 struct Object {
-    Vec2 pos;
-    std::vector<Object*> children;
+    virtual ~Object() {}
+
+    Transform transform;
+    vector<Component*> components;
+    vector<Object*> children;
     Object* parent;
+
+    Object() : transform({0, 0}, {1, 1}, {0, 0}), parent(nullptr) {
+        components.push_back(&transform);
+    }
 
     void AddChild(Object* child) {
         children.push_back(child);
         child->parent = this;
     }
 
+    void addComponent(Component* component) {
+        components.push_back(component);
+        component->setObject(this);
+        component->onAddedComponent();
+    }
+
+    template <typename T>
+    T* getComponent() {
+        for (Component* c : components) {
+            if (T* casted = dynamic_cast<T*>(c)) {
+                return casted;
+            }
+        }
+        return nullptr;
+    }
+
+    template <typename T>
+    vector<T*> getComponents() {
+        vector<T*> castedComponents;
+        for (Component* c : components) {
+            if (T* casted = dynamic_cast<T*>(c)) {
+                castedComponents.push_back(casted);
+            }
+        }
+        return castedComponents;
+    }
+
     void AddChildren(std::initializer_list<Object*> children) {
         for (Object* obj : children) AddChild(obj);
     }
 
+    void SetParent(Object* parent) {
+        parent->AddChild(this);
+    }
+
+    // Test
     void printTree(int level = 0) {
         std::cout << std::string(level, '|') << " " << typeid(*this).name() << "\n";
         if (this->children.empty()) return;
@@ -67,10 +212,10 @@ struct Object {
             el->printTree(level+1);
         }
     }
+};
 
-    void SetParent(Object* parent) {
-        parent->AddChild(this);
-    }
+struct Meta {
+    virtual ~Meta() = default;
 };
 
 struct Layer : Object {
@@ -83,19 +228,43 @@ struct Layer : Object {
     Layer(int index, bool collisions) : collisions(collisions), index(index) {}
 };
 
-struct Player : Object {
-    Vec2 vel;
-    float w, h;
-    bool onGround;
-    // draw state (simple two-frame run)
-    int frame;
-    float frameTimer;
-};
-
 struct Camera : Object {
     float w, h;
-    Vec2 offset;
     Vec2 vel;
+};
+
+struct Platform : Object {
+    float w, h;
+    Color color;
+    BoxCollider collider;
+    RectRenderer renderer;
+    Rect* rect;
+
+    Platform() {
+        w = 50;
+        h = 50;
+        color = Color(50, 50, 50);
+        initComponents(true);
+    }
+    
+    Platform(Vec2 pos = {0, 0},
+             float w = 50, float h = 50,
+             Color color = Color(50, 50, 50),
+             bool hasCollider = true)
+        : w(w), h(h), color(color)
+    {
+        this->transform.pos = pos;
+        initComponents(hasCollider);
+    }
+
+    void initComponents(bool hasCollider) {
+        collider = BoxCollider();
+        collider.enable(hasCollider);
+        addComponent(&collider);
+        rect = new Rect(transform.pos.x, transform.pos.y, w, h);
+        renderer = RectRenderer(rect, color);
+        addComponent(&renderer);
+    }
 };
 
 struct Map : Object {
@@ -113,6 +282,15 @@ struct MapTile {
 
 int Layer::layerCount = 0;
 
+void RenderEngine(SDL_Renderer* ren, vector<Renderer*>* list) {
+    SDL_SetRenderDrawColor(ren, 50, 255, 255, 255);
+    SDL_RenderClear(ren);
+    for (Renderer* renderer : *list) {
+        renderer->render();
+    }
+    SDL_RenderPresent(ren);
+}
+
 void smoothDampCamera(Vec2& cam, Vec2 target, Vec2& vel,
                 float smoothTime, float dt)
 {
@@ -129,77 +307,82 @@ void smoothDampCamera(Vec2& cam, Vec2 target, Vec2& vel,
     cam = target + (change + temp) * exp;
 }
 
+// static void drawRectWithCameraOffset(SDL_Renderer* r, float x, float y, float w, float h, Camera camera){
+//     x -= camera.transform.pos.x + camera.w / 2.0f;
+//     y -= camera.transform.pos.y + camera.h / 2.0f;
+//     drawRect(r, x, y, w, h);
+// }
 
-static void drawRect(SDL_Renderer* r, float x, float y, float w, float h) {
-    SDL_Rect rr{ int(std::round(x)), int(std::round(y)), int(std::round(w)), int(std::round(h)) };
-    SDL_RenderFillRect(r, &rr);
-}
+// // filled circle (mid-sized) - simple midpoint circle fill (not highly optimized but fine for demo)
+// static void drawFilledCircle(SDL_Renderer* renderer, int cx, int cy, int radius) {
+//     for (int dy = -radius; dy <= radius; ++dy) {
+//         int dxLimit = (int)std::floor(std::sqrt(radius*radius - dy*dy));
+//         SDL_RenderDrawLine(renderer, cx - dxLimit, cy + dy, cx + dxLimit, cy + dy);
+//     }
+// }
 
-static void drawRectWithCameraOffset(SDL_Renderer* r, float x, float y, float w, float h, Camera camera){
-    x -= camera.pos.x + camera.offset.x;
-    y -= camera.pos.y + camera.offset.y;
-    drawRect(r, x, y, w, h);
-}
+// static void drawFilledCircleWithCameraOffset(SDL_Renderer* renderer, int cx, int cy, int radius, Camera camera) {
+//     cx -= camera.transform.pos.x + camera.w / 2.0f;
+//     cy -= camera.transform.pos.y + camera.h / 2.0f;
+//     drawFilledCircle(renderer, cx, cy, radius);
+// }
 
-// filled circle (mid-sized) - simple midpoint circle fill (not highly optimized but fine for demo)
-static void drawFilledCircle(SDL_Renderer* renderer, int cx, int cy, int radius) {
-    for (int dy = -radius; dy <= radius; ++dy) {
-        int dxLimit = (int)std::floor(std::sqrt(radius*radius - dy*dy));
-        SDL_RenderDrawLine(renderer, cx - dxLimit, cy + dy, cx + dxLimit, cy + dy);
-    }
-}
+// static bool aabbOverlap(const Rect& a, const Rect& b) {
+//     return !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+// }
 
-static void drawFilledCircleWithCameraOffset(SDL_Renderer* renderer, int cx, int cy, int radius, Camera camera) {
-    cx -= camera.pos.x + camera.offset.x;
-    cy -= camera.pos.y + camera.offset.y;
-    drawFilledCircle(renderer, cx, cy, radius);
-}
-
-static bool aabbOverlap(const Rect& a, const Rect& b) {
-    return !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
-}
+// static void findAllColliders(vector<Collider*>& colliders, Object* obj) {
+//     if (Collider* col = dynamic_cast<Collider*>(obj)) {
+//         if (col && col->collider) 
+//             colliders.push_back(col);
+//     }
+    
+//     for (Object* child : obj->children) {
+//         findAllColliders(colliders, child);
+//     }
+// }
 
 // Slide the player out of collision and set vertical/horizontal adjustments.
 // Simple AABB resolution: check previous position along each axis separately.
-static void resolveCollision(Player& p, const Rect& platform, const Vec2& prevPos) {
-    Rect pr{ p.pos.x, p.pos.y, p.w, p.h };
-    Rect prevRect{ prevPos.x, prevPos.y, p.w, p.h };
-    // If intersecting now
-    if (!aabbOverlap(pr, platform)) return;
+// static void resolveCollision(Player& p, const Rect& platform, const Vec2& prevPos) {
+//     Rect pr{ p.pos.x, p.pos.y, p.w, p.h };
+//     Rect prevRect{ prevPos.x, prevPos.y, p.w, p.h };
+//     // If intersecting now
+//     if (!aabbOverlap(pr, platform)) return;
 
-    // Compute penetration on both axes
-    float overlapLeft  = (pr.x + pr.w) - platform.x;
-    float overlapRight = (platform.x + platform.w) - pr.x;
-    float overlapTop   = (pr.y + pr.h) - platform.y;
-    float overlapBottom= (platform.y + platform.h) - pr.y;
+//     // Compute penetration on both axes
+//     float overlapLeft  = (pr.x + pr.w) - platform.x;
+//     float overlapRight = (platform.x + platform.w) - pr.x;
+//     float overlapTop   = (pr.y + pr.h) - platform.y;
+//     float overlapBottom= (platform.y + platform.h) - pr.y;
 
-    // If previous position was to the left or right, resolve horizontally first
-    if (prevRect.x + prevRect.w <= platform.x) {
-        // came from left
-        p.pos.x = platform.x - p.w - 0.001f;
-        p.vel.x = 0;
-    } else if (prevRect.x >= platform.x + platform.w) {
-        // came from right
-        p.pos.x = platform.x + platform.w + 0.001f;
-        p.vel.x = 0;
-    } else if (prevRect.y + prevRect.h <= platform.y) {
-        // landed on top
-        p.pos.y = platform.y - p.h - 0.001f;
-        p.vel.y = 0;
-        p.onGround = true;
-    } else if (prevRect.y >= platform.y + platform.h) {
-        // hit from below
-        p.pos.y = platform.y + platform.h + 0.001f;
-        p.vel.y = 0;
-    } else {
-        // fallback: choose smallest penetration
-        float minPen = std::min({overlapLeft, overlapRight, overlapTop, overlapBottom});
-        if (minPen == overlapLeft) { p.pos.x = platform.x - p.w - 0.001f; p.vel.x = 0; }
-        else if (minPen == overlapRight) { p.pos.x = platform.x + platform.w + 0.001f; p.vel.x = 0; }
-        else if (minPen == overlapTop) { p.pos.y = platform.y - p.h - 0.001f; p.vel.y = 0; p.onGround = true; }
-        else { p.pos.y = platform.y + platform.h + 0.001f; p.vel.y = 0; }
-    }
-}
+//     // If previous position was to the left or right, resolve horizontally first
+//     if (prevRect.x + prevRect.w <= platform.x) {
+//         // came from left
+//         p.pos.x = platform.x - p.w - 0.001f;
+//         p.vel.x = 0;
+//     } else if (prevRect.x >= platform.x + platform.w) {
+//         // came from right
+//         p.pos.x = platform.x + platform.w + 0.001f;
+//         p.vel.x = 0;
+//     } else if (prevRect.y + prevRect.h <= platform.y) {
+//         // landed on top
+//         p.pos.y = platform.y - p.h - 0.001f;
+//         p.vel.y = 0;
+//         p.onGround = true;
+//     } else if (prevRect.y >= platform.y + platform.h) {
+//         // hit from below
+//         p.pos.y = platform.y + platform.h + 0.001f;
+//         p.vel.y = 0;
+//     } else {
+//         // fallback: choose smallest penetration
+//         float minPen = std::min({overlapLeft, overlapRight, overlapTop, overlapBottom});
+//         if (minPen == overlapLeft) { p.pos.x = platform.x - p.w - 0.001f; p.vel.x = 0; }
+//         else if (minPen == overlapRight) { p.pos.x = platform.x + platform.w + 0.001f; p.vel.x = 0; }
+//         else if (minPen == overlapTop) { p.pos.y = platform.y - p.h - 0.001f; p.vel.y = 0; p.onGround = true; }
+//         else { p.pos.y = platform.y + platform.h + 0.001f; p.vel.y = 0; }
+//     }
+// }
 
 int main(int argc, char** argv) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
@@ -220,6 +403,7 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
+    gRen = ren;
 
     Object root;
     Layer layer_base;
@@ -234,30 +418,32 @@ int main(int argc, char** argv) {
     
     camera.h = WINDOW_H;
     camera.w = WINDOW_W;
-    camera.pos = {0, 0};
-    camera.offset = {-camera.w/2.0f, -camera.h/2.0f};
+    camera.transform.pos = {0, 0};
 
     // Create Map
     Map map;
     layer_ground.AddChild(&map);
 
-    // TODO: MAP
+    Color clr = Color(50, 50, 50, 255);
 
     // Create a simple level with platforms
-    std::vector<Rect> platforms;
-    platforms.push_back({0, WINDOW_H - 40, (float)WINDOW_W, 40}); // ground
-    platforms.push_back({160, WINDOW_H - 160, 200, 20});
-    platforms.push_back({420, WINDOW_H - 260, 160, 20});
-    platforms.push_back({620, WINDOW_H - 360, 120, 20});
-    platforms.push_back({40, WINDOW_H - 300, 110, 20});
+    Object platforms;
+    layer_ground.AddChild(&platforms);
+    platforms.AddChildren({
+        new Platform({0, WINDOW_H - 40}, (float)WINDOW_W, 40, clr, true),
+        new Platform({160, WINDOW_H - 160}, 200, 20, clr, true),
+        new Platform({420, WINDOW_H - 260}, 160, 20, clr, true),
+        new Platform({620, WINDOW_H - 360}, 120, 20, clr, true),
+        new Platform({40, WINDOW_H - 300}, 110, 20, clr, true)
+    });
 
-    Player player;
-    player.w = 36; player.h = 48;
-    player.pos = {80.0f, (float)WINDOW_H - 40 - player.h}; // on ground
-    player.vel = {0,0};
-    player.onGround = true;
-    player.frame = 0;
-    player.frameTimer = 0.0f;
+    // Player player;
+    // player.w = 36; player.h = 48;
+    // player.pos = {80.0f, (float)WINDOW_H - 40 - player.h}; // on ground
+    // player.vel = {0,0};
+    // player.onGround = true;
+    // player.frame = 0;
+    // player.frameTimer = 0.0f;
 
     bool running = true;
     Uint64 lastTicks = SDL_GetPerformanceCounter();
@@ -276,28 +462,28 @@ int main(int argc, char** argv) {
         lastTicks = now;
         if (dt > 0.05) dt = 0.05; // clamp for large hiccups
 
-        // Input
-        const Uint8* ks = SDL_GetKeyboardState(NULL);
-        float move = 0.0f;
-        if (ks[SDL_SCANCODE_LEFT] || ks[SDL_SCANCODE_A]) move -= 1.0f;
-        if (ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D]) move += 1.0f;
+        // // Input
+        // const Uint8* ks = SDL_GetKeyboardState(NULL);
+        // float move = 0.0f;
+        // if (ks[SDL_SCANCODE_LEFT] || ks[SDL_SCANCODE_A]) move -= 1.0f;
+        // if (ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D]) move += 1.0f;
 
-        // Horizontal movement
-        player.vel.x = move * MOVE_SPEED;
+        // // Horizontal movement
+        // player.vel.x = move * MOVE_SPEED;
 
-        // Jump
-        if ((ks[SDL_SCANCODE_SPACE] || ks[SDL_SCANCODE_W] || ks[SDL_SCANCODE_UP]) && player.onGround) {
-            player.vel.y = -JUMP_SPEED;
-            player.onGround = false;
-        }
+        // // Jump
+        // if ((ks[SDL_SCANCODE_SPACE] || ks[SDL_SCANCODE_W] || ks[SDL_SCANCODE_UP]) && player.onGround) {
+        //     player.vel.y = -JUMP_SPEED;
+        //     player.onGround = false;
+        // }
 
-        // Apply gravity
-        player.vel.y += GRAVITY * (float)dt;
+        // // Apply gravity
+        // player.vel.y += GRAVITY * (float)dt;
 
-        // Integrate position
-        Vec2 prevPos = player.pos;
-        player.pos.x += player.vel.x * (float)dt;
-        player.pos.y += player.vel.y * (float)dt;
+        // // Integrate position
+        // Vec2 prevPos = player.pos;
+        // player.pos.x += player.vel.x * (float)dt;
+        // player.pos.y += player.vel.y * (float)dt;
 
         // Basic world bounds
         // if (player.pos.x < 0) { player.pos.x = 0; player.vel.x = 0; }
@@ -308,97 +494,45 @@ int main(int argc, char** argv) {
         //     player.onGround = true;
         // }
 
-        // Reset ground flag; will re-set during collision resolution if standing on something
-        player.onGround = false;
+        // // Reset ground flag; will re-set during collision resolution if standing on something
+        // player.onGround = false;
 
-        // Collision — resolve individually (naive but fine for demo)
-        for (const Rect& plat : platforms) {
-            Rect pr{ player.pos.x, player.pos.y, player.w, player.h };
-            if (aabbOverlap(pr, plat)) {
-                resolveCollision(player, plat, prevPos);
-            }
-        }
+        // std::vector<Collider*> colliders;
 
-        // Simple animation frame (for "legs" movement)
-        player.frameTimer += (float)dt;
-        if (player.frameTimer > 0.12f) {
-            player.frame = (player.frame + 1) & 1;
-            player.frameTimer = 0.0f;
-        }
+        // // Collision — resolve individually (naive but fine for demo)
+        // for (Object* obj : root.children) {
+        //     if (Layer* layer = dynamic_cast<Layer*>(obj)) {
+        //         if (layer && layer->collisions) {
+        //             for (Object* child : layer->children) {
+        //                 findAllColliders(colliders, child);
+        //             }
+        //         }
+        //     }
+        // }
+        // for (const Collider* collider : colliders) {
+        //     Rect pr{ player.pos.x, player.pos.y, player.w, player.h };
+        //     Rect col{ collider->pos.x, collider->pox.y, collider->w, collider->h };
+        //     if (aabbOverlap(pr, col)) {
+        //         resolveCollision(player, col, prevPos);
+        //     }
+        // }
 
-        // Calculate Camera View
-        // camera.x = player.pos.x + player.w / 2 - WINDOW_W / 2;
-        // camera.y = player.pos.y + player.h / 2 - WINDOW_H / 2;
-        smoothDampCamera(camera.pos, player.pos, camera.vel, 0.3f, dt);
-        // cout << "camera( x: " << camera.pos.x << ", y: " << camera.pos.y << ")" << endl;
-        // cout << "player( x: " << player.pos.x << ", y: " << player.pos.y << ")" << endl;
+        // // Simple animation frame (for "legs" movement)
+        // player.frameTimer += (float)dt;
+        // if (player.frameTimer > 0.12f) {
+        //     player.frame = (player.frame + 1) & 1;
+        //     player.frameTimer = 0.0f;
+        // }
+
+        // // Calculate Camera View
+        // // camera.x = player.pos.x + player.w / 2 - WINDOW_W / 2;
+        // // camera.y = player.pos.y + player.h / 2 - WINDOW_H / 2;
+        // smoothDampCamera(camera.pos, player.pos, camera.vel, 0.3f, dt);
+        // // cout << "camera( x: " << camera.pos.x << ", y: " << camera.pos.y << ")" << endl;
+        // // cout << "player( x: " << player.pos.x << ", y: " << player.pos.y << ")" << endl;
 
         // Rendering
-        SDL_SetRenderDrawColor(ren, 120, 200, 255, 255); // sky-ish
-        SDL_RenderClear(ren);
-
-        // Draw platforms (stone)
-        SDL_SetRenderDrawColor(ren, 120, 110, 100, 255);
-        for (const Rect& p : platforms) drawRectWithCameraOffset(ren, p.x, p.y, p.w, p.h, camera);
-
-        // Draw a simple background horizon shadow
-        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(ren, 0, 0, 0, 30);
-        drawRectWithCameraOffset(ren, 0, WINDOW_H - 40, WINDOW_W, 6, camera);
-
-        // Draw "Mario" using primitive geometry
-        float x = player.pos.x;
-        float y = player.pos.y;
-        // body (red shirt)
-        SDL_SetRenderDrawColor(ren, 180, 25, 25, 255);
-        drawRectWithCameraOffset(ren, x + 4, y + 18, player.w - 8, player.h - 18, camera);
-
-        // overalls (blue)
-        SDL_SetRenderDrawColor(ren, 35, 90, 170, 255);
-        // bib
-        drawRectWithCameraOffset(ren, x + 4, y + 18, player.w - 8, (player.h - 18) * 0.45f, camera);
-        // straps
-        drawRectWithCameraOffset(ren, x + 8, y + 16, 6, 8, camera);
-        drawRectWithCameraOffset(ren, x + player.w - 8 - 6, y + 16, 6, 8, camera);
-
-        // legs (two rectangles, animate slightly)
-        float legOffset = (player.frame == 0) ? -2.0f : 2.0f;
-        drawRectWithCameraOffset(ren, x + 6 + legOffset, y + player.h - 14, 10, 12, camera);
-        drawRectWithCameraOffset(ren, x + player.w - 16 - legOffset, y + player.h - 14, 10, 12, camera);
-
-        // shoes (dark)
-        SDL_SetRenderDrawColor(ren, 40, 30, 20, 255);
-        drawRectWithCameraOffset(ren, x + 4 + legOffset, y + player.h - 6, 14, 6, camera);
-        drawRectWithCameraOffset(ren, x + player.w - 18 - legOffset, y + player.h - 6, 14, 6, camera);
-
-        // head (skin)
-        SDL_SetRenderDrawColor(ren, 240, 200, 160, 255);
-        drawRectWithCameraOffset(ren, x + 6, y + 2, player.w - 12, 18, camera);
-
-        // hat (red top)
-        SDL_SetRenderDrawColor(ren, 180, 25, 25, 255);
-        drawRectWithCameraOffset(ren, x + 4, y - 4, player.w - 8, 10, camera);
-        // hat brim
-        drawRectWithCameraOffset(ren, x + 2, y + 6, player.w - 4, 4, camera);
-
-        // eye (simple filled circle)
-        SDL_SetRenderDrawColor(ren, 30, 30, 30, 255);
-        int eyeX = int(std::round(x + player.w*0.6f));
-        int eyeY = int(std::round(y + 12));
-        drawFilledCircleWithCameraOffset(ren, eyeX, eyeY, 2, camera);
-
-        // moustache (three small dark rectangles)
-        SDL_SetRenderDrawColor(ren, 40, 30, 20, 255);
-        drawRectWithCameraOffset(ren, x + 8, y + 12, 8, 3, camera);
-        drawRectWithCameraOffset(ren, x + 16, y + 13, 8, 3, camera);
-        drawRectWithCameraOffset(ren, x + 24, y + 12, 6, 3, camera);
-
-        // simple shadow under player
-        SDL_SetRenderDrawColor(ren, 0, 0, 0, 80);
-        float shadowW = player.w * 0.9f;
-        drawRectWithCameraOffset(ren, x + (player.w - shadowW)/2.0f, player.pos.y + player.h + 4, shadowW, 6, camera);
-
-        SDL_RenderPresent(ren);
+        RenderEngine(ren, &render_list);
     }
 
     root.printTree();
