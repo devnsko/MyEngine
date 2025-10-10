@@ -1,3 +1,5 @@
+#include <string>        // for std::string
+#include <utility>       // for std::move
 #include <SDL2/SDL.h>
 #include <vector>
 #include <memory>
@@ -27,7 +29,7 @@ struct Bounds {
 struct Color { 
     float r, g, b, a;
     Color() : a(255) {}
-    Color(float r, float g, float b) : r(r), g(g), b(b) {}
+    Color(float r, float g, float b) : r(r), g(g), b(b), a(255) {}
     Color(float r, float g, float b, float a) : r(r), g(g), b(b), a(a) {}
 };
 
@@ -50,10 +52,16 @@ inline Vec2 operator/(const Vec2& v, float s) {
 struct Object;
 struct Layer;
 struct Camera;
-struct Map;
 struct MapTile;
+struct TileType;
 struct Renderer;
 struct RectRenderer;
+
+
+struct Map;
+
+struct MapRenderer;
+
 struct Script;
 struct Transform;
 struct Component;
@@ -152,6 +160,7 @@ struct RectRenderer : Renderer {
     }
 };
 
+
 struct Object {
     virtual ~Object() {}
 
@@ -162,12 +171,15 @@ struct Object {
 
     Object() : transform({0, 0}, {1, 1}, {0, 0}), parent(nullptr) {
         components.push_back(&transform);
+        initComponents();
     }
 
     void AddChild(Object* child) {
         children.push_back(child);
         child->parent = this;
     }
+
+    void initComponents() {}
 
     void addComponent(Component* component) {
         components.push_back(component);
@@ -267,17 +279,82 @@ struct Platform : Object {
     }
 };
 
-struct Map : Object {
-    Vec2 tileSize;
-    std::vector<MapTile*> tiles;
+struct TileType {
+    Color color;
+    float w, h;
+
+    TileType(Color c, float w = 0, float h = 0) : color(c), w(w), h(h) {}
 };
 
 struct MapTile {
     Map* parent;
     Vec2 index;
-    float w, h;
-    Color color;
+    TileType* type;
     // TODO: texture
+
+    MapTile(Map* map, Vec2 index) : parent(map), index(index) {}
+};
+
+struct Map : Object {
+    Vec2 pos;
+    Vec2 tileSize;
+    vector<unique_ptr<MapTile>> tiles;
+    MapRenderer* renderer;
+
+    Map() = default;
+
+    void initRenderer() {
+        // renderer = &MapRenderer(this);
+        // addComponent(renderer);
+    }
+
+    void addTile(unique_ptr<MapTile> tile) {
+        tiles.push_back(move(tile));
+    }
+
+    MapTile* getTile(int index) {
+        return tiles[index].get();
+    }
+
+    void loadTiles(string& scheme, vector<TileType*>& types) {
+        float x = 0, y = 0;
+        for (char ch : scheme) {
+            if (ch == '\n') { y++; x = 0; continue; }
+
+            else if (ch < '1' || ch > '9') {
+                if (ch != '0' ) 
+                    cout << "invalid symbol: " << ch << endl;
+                x++;
+                continue;
+            }
+            Vec2 pos = {y, x++};
+            auto newTile = make_unique<MapTile>(this, pos);
+            if (ch > '0') newTile->type = types[ch - '1'];
+            tiles.push_back(move(newTile));
+        }
+    }
+};
+
+struct MapRenderer : Renderer {
+    Map* map;
+    MapRenderer() {
+        this->ren = gRen;
+    }
+    MapRenderer(Map* map) : map(map) {
+        this->ren = gRen;
+    }
+
+    void render() override {
+        for (auto& tile : map->tiles) {
+            auto& type = *tile->type;
+            SDL_SetRenderDrawColor(ren, type.color.r, type.color.g, type.color.b, type.color.a);
+            drawRect(ren,
+                     tile->index.x * map->tileSize.x + map->pos.x,
+                     tile->index.y * map->tileSize.y + map->pos.y,
+                     type.w == 0 ? map->tileSize.x : type.w,
+                     type.h == 0 ? map->tileSize.y : type.h);
+        }
+    }
 };
 
 int Layer::layerCount = 0;
@@ -422,7 +499,27 @@ int main(int argc, char** argv) {
 
     // Create Map
     Map map;
+    map.renderer = new MapRenderer(&map);
+    map.addComponent(map.renderer);
     layer_ground.AddChild(&map);
+
+    vector<TileType*> types = {
+        new TileType(Color(50, 50, 50)),
+        new TileType(Color(255, 255, 50)),
+        new TileType(Color(50, 250, 250))
+    };
+
+    string level =  
+        "00000000\n"
+        "11111000\n"
+        "00000000\n"
+        "00000222\n"
+        "00000222\n"
+        "00000033\n"
+        "00000000\n"
+        "11220333\n";
+
+    map.loadTiles(level, types);
 
     Color clr = Color(50, 50, 50, 255);
 
@@ -533,9 +630,10 @@ int main(int argc, char** argv) {
 
         // Rendering
         RenderEngine(ren, &render_list);
+        cout << lastTicks << endl;
     }
 
-    root.printTree();
+    // root.printTree();
 
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
