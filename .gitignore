@@ -1047,9 +1047,13 @@ dkms.conf
 # Compiled files
 camera
 game
+MyGame
+temp.txt
 minimal_mario
 quickstart
 sandbox
 
 # VS code folder
 .vscode/
+
+# 
