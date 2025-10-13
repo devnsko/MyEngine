@@ -1,0 +1,3 @@
+
+void ScriptEngine();
+void ScriptInit();

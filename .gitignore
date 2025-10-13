@@ -1054,6 +1054,4 @@ quickstart
 sandbox
 
 # VS code folder
-.vscode/
-
-# 
+.vscode/*

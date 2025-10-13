@@ -25,5 +25,4 @@ void MapRenderer::render(SDL_Renderer* renderer) {
                  type.h == 0 ? map->tileSize.y : type.h);
         i++;
     }
-    std::cout << "in Map drawed: " << i << " tiles" << std::endl;
 }

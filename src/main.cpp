@@ -1,5 +1,5 @@
-#include <string>        // for std::string
-#include <utility>       // for std::move
+#include <string>        
+#include <utility>       
 #include <SDL2/SDL.h>
 #include <vector>
 #include <memory>
@@ -18,8 +18,11 @@
 #include "core/MapTile.h"
 #include "core/MapRenderer.h"
 #include "core/TileType.h"
-#include "game/Platform.h"
 #include "core/RenderEngine.h"
+#include "core/ScriptEngine.h"
+
+#include "game/Platform.h"
+#include "game/PlayerScript.h"
 
 using namespace std;
 
@@ -61,31 +64,6 @@ int main(int argc, char** argv) {
     camera.w = WINDOW_W;
     camera.transform.pos = {0, 0};
 
-    // Create Map
-    Map map;
-    map.tileSize = {50, 50};
-    map.renderer = new MapRenderer(&map);
-    map.addComponent(map.renderer);
-    layer_ground.AddChild(&map);
-
-    vector<TileType*> types = {
-        new TileType(Color(50, 50, 50)),
-        new TileType(Color(255, 255, 50)),
-        new TileType(Color(50, 250, 250))
-    };
-
-    string level =  
-        "00000000\n"
-        "11111000\n"
-        "00000000\n"
-        "00000222\n"
-        "00000222\n"
-        "00000033\n"
-        "00000000\n"
-        "11220333\n";
-
-    map.loadTiles(level, types);
-
     Color clr = Color(50, 50, 50, 255);
 
     Object platforms;
@@ -98,9 +76,21 @@ int main(int argc, char** argv) {
         new Platform({40, WINDOW_H - 300}, 110, 20, clr, true)
     });
 
+
+    Object PlayerObj;
+    PlayerScript* pscript = new PlayerScript();
+    PlayerObj.addComponent(pscript);
+    const Color* pclr = new Color(0,100,255);
+    const Rect* rectBody = new Rect(0, 0, 50, 50);
+    RectRenderer* pbody = new RectRenderer(*rectBody, *pclr);
+    PlayerObj.addComponent(pbody);
+
+
     bool running = true;
     Uint64 lastTicks = SDL_GetPerformanceCounter();
     const double perfFreq = (double)SDL_GetPerformanceFrequency();
+
+    ScriptInit();
 
     while (running) {
         SDL_Event ev;
@@ -115,18 +105,11 @@ int main(int argc, char** argv) {
         lastTicks = now;
         if (dt > 0.05) dt = 0.05; // clamp for large hiccups
 
+        ScriptEngine();
+
         // Rendering
         RenderEngine(ren);
-        cout << lastTicks << endl;
-    }
-
-    root.printTree();
-    vector<Renderer*>& rend_list = RendererManager::Get();
-    for (Renderer *r : rend_list) {
-        cout << typeid(*r->object).name() << endl;
-        if (MapRenderer *m = dynamic_cast<MapRenderer*>(r)) {
-            cout<< typeid(*m->map).name() << endl;
-        }
+        // cout << lastTicks << endl;
     }
 
     SDL_DestroyRenderer(ren);

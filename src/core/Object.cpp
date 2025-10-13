@@ -9,7 +9,7 @@ Object::~Object() {
 }
 
 Object::Object() : transform({0, 0}, {1, 1}, {0, 0}) {
-    components.push_back(&transform);
+    addComponent(&transform);
     initComponents();
 }
 
