@@ -12,6 +12,7 @@
 #include "core/Script.h"
 #include "core/Layer.h"
 #include "core/Vec2.h"
+#include "core/TimeManager.h"
 
 #include "core/Camera.h"
 #include "core/Map.h"
@@ -87,9 +88,7 @@ int main(int argc, char** argv) {
 
 
     bool running = true;
-    Uint64 lastTicks = SDL_GetPerformanceCounter();
-    const double perfFreq = (double)SDL_GetPerformanceFrequency();
-
+    TimeManager::InitTick();
     ScriptInit();
 
     while (running) {
@@ -98,18 +97,16 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_QUIT) running = false;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
         }
+        ScriptEngine();
+
 
         // timing
-        Uint64 now = SDL_GetPerformanceCounter();
-        double dt = (now - lastTicks) / perfFreq;
-        lastTicks = now;
-        if (dt > 0.05) dt = 0.05; // clamp for large hiccups
-
-        ScriptEngine();
+        TimeManager::UpdateTick();
 
         // Rendering
         RenderEngine(ren);
-        // cout << lastTicks << endl;
+        
+        LateScriptEngine();
     }
 
     SDL_DestroyRenderer(ren);

@@ -7,7 +7,9 @@ void ScriptEngine() {
 
     // In-time
     ScriptManager::CycleAll();
+}
 
+void LateScriptEngine() {
     // After Render
     ScriptManager::LateCycleAll();
 }
