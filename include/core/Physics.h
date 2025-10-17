@@ -2,28 +2,27 @@
 
 #include <vector>
 #include "core/Component.h"
-#include "core/Vec2.h"
+#include "core/Vec3.h"
+#include <bits/stdc++.h>
+#include "core/Transform.h"
 
 struct Physics : public Component {
-    static constexpr const float g = 9.81f;
-    Vec2* position;
-    Vec2 velocity = {0, 0};
-    Vec2 acceleration = {0, 0};
-    Vec2 temp;
+    Transform* trans;
+    Vec3 g = {0.0f, -9.81f, 0.0f};
+    Vec3 force;
+    Vec3 velocity = Vec3::zero;
+    float mass = 1;
+    Vec3* position;
 
-    void AddVelocity(Vec2 a) {
+    void AddVelocity(Vec3 a) {
         velocity += a;
     }
 
-    void AddGravity() {
-        velocity += -Vec2::top * g;
+    void CalculatePhysics() {
+        // object
     }
 
-    void CalculateVelocity() {
-
-    }
-
-    void onAddedComponent() override;
+    void onAddedImpl(Object& obj) override;
 };
 
 struct PhysicsManager {
@@ -32,9 +31,21 @@ struct PhysicsManager {
         return physics;
     }
 
-    // static void CalculateAll() {
-    //     for (auto* p : Get()) {
-    //         // p->
-    //     }
-    // }
+    static void AddObject(Physics& ph) {
+        Get().push_back(&ph);
+    }
+
+    static void RemoveObject(Physics& ph) {
+        std::vector<Physics*>& physics = Get();
+        auto itr = std::find(physics.begin(), physics.end(), &ph);
+        if (itr != physics.end()) {
+            physics.erase(itr);
+        }
+    }
+
+    static void CalculateAll() {
+        for (auto* p : Get()) {
+            p->CalculatePhysics();
+        }
+    }
 };

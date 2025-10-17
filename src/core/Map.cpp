@@ -30,7 +30,7 @@ void Map::loadTiles(std::string& scheme, std::vector<TileType*>& types) {
             continue;
         }
 
-        Vec2 pos = { y, x++ };
+        Vec3 pos = { y, x++, 0 };
         auto newTile = std::make_unique<MapTile>(this, pos);
         if (ch > '0')
             newTile->type = types[ch - '1'];

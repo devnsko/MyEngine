@@ -2,11 +2,11 @@
 #include "core/Object.h"
 
 struct Layer : Object {
-    bool collisions;
-    int index;
     std::string name;
+    int index;
+    bool collisions;
     static int layerCount; // declaration only
 
     Layer(std::string name = "", bool collisions = false)
-        : collisions(collisions), name(name), index(layerCount++) {}
+        : name(name), index(layerCount++), collisions(collisions) {}
 };

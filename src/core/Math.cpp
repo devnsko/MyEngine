@@ -17,3 +17,13 @@ double Math::cot(double x) {
         return std::numeric_limits<double>::infinity() * (t > 0 ? 1 : -1);
     return 1.0 / t;
 }
+
+Vec3 Math::Vec2To3(Vec2& a) {
+    Vec3 b = {a.x, a.y, 0.0f};
+    return b;
+}
+
+Vec2 Math::Vec3To2(Vec3& a) {
+    Vec2 b = {a.x, a.y};
+    return b;
+}

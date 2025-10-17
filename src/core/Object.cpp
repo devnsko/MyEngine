@@ -1,49 +1,46 @@
 #include "core/Object.h"
 #include "core/Component.h"
 
-Object::~Object() {
-    for (auto* c : components)
-        if (c != &transform) delete c;
-    for (auto* child : children)
-        delete child;
-}
-
-Object::Object() : transform({0, 0}, {1, 1}, {0, 0}) {
-    addComponent(&transform);
+Object::Object() : transform(Vec3::zero, Vec3::one, Vec3::zero) {
+    components.push_back(&transform);
+    transform.onAddedComponent(*this);
     initComponents();
 }
 
 void Object::initComponents() {}
 
-void Object::addComponent(Component* component) {
-    components.push_back(component);
-    component->setObject(this);
-    component->onAddedComponent();
+void Object::addComponent(std::unique_ptr<Component> c) {
+    c->onAddedComponent(*this);
+    components.push_back(std::move(c));
 }
 
-void Object::AddChild(Object* child) {
-    children.push_back(child);
+void Object::AddChild(std::unique_ptr<Object> child) {
     child->parent = this;
+    children.push_back(std::move(child));
 }
 
-void Object::AddChildren(std::initializer_list<Object*> childrenList) {
-    for (Object* obj : childrenList)
-        AddChild(obj);
+void Object::AddChildren(std::initializer_list<std::unique_ptr<Object>> childrenList) {
+    for (auto& obj : childrenList)
+        AddChild(std::move(const_cast<std::unique_ptr<Object>&>(obj)));
 }
 
 void Object::SetParent(Object* newParent) {
-    newParent->AddChild(this);
+    if (newParent) {
+        newParent->AddChild(std::unique_ptr<Object>(this));
+    }
 }
 
 void Object::printTree(int level) const {
     std::string comps;
-    for (auto* c : components) {
+    for (auto& c : components) {
         comps += typeid(*c).name();
         comps += ", ";
     }
+
     std::cout << std::string(level, '|') << " "
               << typeid(*this).name() << " components: "
               << comps << "\n";
-    for (auto* child : children)
+
+    for (auto& child : children)
         child->printTree(level + 1);
 }

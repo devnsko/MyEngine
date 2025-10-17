@@ -7,7 +7,7 @@ struct Renderer : Component {
     virtual void render(SDL_Renderer* renderer) = 0;
     virtual ~Renderer() = default;
 
-    void onAddedComponent() override;
+    void onAddedImpl(Object& obj) override;
 };
 
 

@@ -1,7 +1,6 @@
 #include "core/Script.h"
 #include <iostream>
 
-void Script::onAddedComponent() {
-    // std::cout << "Script Added" << std::endl;
+void Script::onAddedImpl(Object& obj) {
     ScriptManager::Get().push_back(this);
 }

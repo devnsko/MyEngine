@@ -11,7 +11,7 @@
 #include "core/Renderer.h"
 #include "core/Script.h"
 #include "core/Layer.h"
-#include "core/Vec2.h"
+#include "core/Vec3.h"
 #include "core/TimeManager.h"
 
 #include "core/Camera.h"
@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
     
     camera.h = WINDOW_H;
     camera.w = WINDOW_W;
-    camera.transform.pos = {0, 0};
+    camera.transform.pos = Vec3::zero;
 
     Color clr = Color(50, 50, 50, 255);
 
@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
     PlayerScript* pscript = new PlayerScript();
     PlayerObj.addComponent(pscript);
     const Color* pclr = new Color(0,100,255);
-    const Rect* rectBody = new Rect(0, 0, 50, 50);
+    const Rect* rectBody = new Rect(0, 0, 25, 25);
     RectRenderer* pbody = new RectRenderer(*rectBody, *pclr);
     PlayerObj.addComponent(pbody);
 

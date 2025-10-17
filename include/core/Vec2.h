@@ -1,11 +1,21 @@
 #pragma once
 #include <cmath>
 
+struct Vec3;
+
 struct Vec2 { 
     float x, y; 
 
     static const Vec2 right;
     static const Vec2 top;
+    static const Vec2 zero;
+    static const Vec2 one;
+
+
+    Vec2() : x(0), y(0) {}
+    Vec2(float x, float y) : x(x), y(y) {}
+
+    Vec2& operator=(const Vec3& v);
 };
 
 inline Vec2 operator+(const Vec2& a, const Vec2& b) {

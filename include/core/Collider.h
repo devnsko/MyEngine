@@ -10,6 +10,8 @@ struct Collider : public Component {
 
     // Optional collision interface
     virtual bool intersects(const Collider& other) const = 0;
+
+    void onAddedImpl(Object& obj) override;
 };
 
 struct ColliderManager {

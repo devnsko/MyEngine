@@ -1,6 +1,6 @@
 #pragma once
 #include "core/Object.h"
-#include "core/Vec2.h"
+#include "core/Vec3.h"
 #include <memory>
 #include <vector>
 #include <string>
@@ -11,8 +11,8 @@ struct TileType;
 struct MapRenderer;
 
 struct Map : public Object {
-    Vec2 pos;
-    Vec2 tileSize;
+    Vec3 pos;
+    Vec3 tileSize;
     std::vector<std::unique_ptr<MapTile>> tiles;
     MapRenderer* renderer;
 

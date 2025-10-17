@@ -4,23 +4,24 @@
 #include <initializer_list>
 #include <typeinfo>
 #include <iostream>
+#include <memory>
 
 struct Component;
 
 struct Object {
-    virtual ~Object();
-
+    
     Transform transform;
-    std::vector<Component*> components;
-    std::vector<Object*> children;
+    std::vector<std::unique_ptr<Component>> components;
+    std::vector<std::unique_ptr<Object>> children;
     Object* parent = nullptr;
-
+    
     Object();
+    virtual ~Object() = default;
 
     void initComponents();
-    void addComponent(Component* component);
-    void AddChild(Object* child);
-    void AddChildren(std::initializer_list<Object*> childrenList);
+    void addComponent(std::unique_ptr<Component> component);
+    void AddChild(std::unique_ptr<Object> child);
+    void AddChildren(std::initializer_list<std::unique_ptr<Object>> childrenList);
     void SetParent(Object* newParent);
 
     template <typename T>

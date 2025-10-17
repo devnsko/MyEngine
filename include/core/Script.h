@@ -10,7 +10,7 @@ struct Script : Component {
     virtual void EarlyCycle() {}
     virtual void LateCycle() {}
 
-    void onAddedComponent() override;
+    void onAddedImpl(Object& obj) override;
 };
 
 struct ScriptManager {
