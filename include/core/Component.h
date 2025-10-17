@@ -16,5 +16,6 @@ public:
     bool isEnabled() const { return enabled; }
     void enable(bool value) { enabled = value; }
 
+    virtual void Init() {}
     virtual void onAddedComponent() {}
 };

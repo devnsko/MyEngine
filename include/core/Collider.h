@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 #include "core/Component.h"
 
 struct Collider : public Component {
@@ -9,4 +10,11 @@ struct Collider : public Component {
 
     // Optional collision interface
     virtual bool intersects(const Collider& other) const = 0;
+};
+
+struct ColliderManager {
+    static std::vector<Collider*>& Get() {
+        static std::vector<Collider*> colliders;
+        return colliders;
+    }
 };
