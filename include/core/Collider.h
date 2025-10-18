@@ -19,4 +19,9 @@ struct ColliderManager {
         static std::vector<Collider*> colliders;
         return colliders;
     }
+
+    static bool AddCollider(Collider& c) {
+        Get().push_back(&c);
+        return true;
+    }
 };

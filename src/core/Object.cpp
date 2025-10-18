@@ -2,7 +2,6 @@
 #include "core/Component.h"
 
 Object::Object() : transform(Vec3::zero, Vec3::one, Vec3::zero) {
-    components.push_back(&transform);
     transform.onAddedComponent(*this);
     initComponents();
 }
@@ -20,8 +19,8 @@ void Object::AddChild(std::unique_ptr<Object> child) {
 }
 
 void Object::AddChildren(std::initializer_list<std::unique_ptr<Object>> childrenList) {
-    for (auto& obj : childrenList)
-        AddChild(std::move(const_cast<std::unique_ptr<Object>&>(obj)));
+    for (auto& child : childrenList)
+        AddChild(std::move(const_cast<std::unique_ptr<Object>&>(child)));
 }
 
 void Object::SetParent(Object* newParent) {

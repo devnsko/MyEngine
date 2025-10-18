@@ -10,6 +10,7 @@ struct Transform : public Component {
     const Vec3 globalPos();
 
     Transform();
+    Transform(Vec3 pos);
     Transform(Vec3 pos, Vec3 scale, Vec3 rotate);
 
     // void Move(Vec2 direction);

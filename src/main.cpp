@@ -50,42 +50,31 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    Object root;
-    Layer layer_base;
-    Layer layer_ground = Layer("ground", true);
-    Layer layer_player = Layer("player", true);
-    Layer layer_ui;
+    auto root = std::make_unique<Object>();
+    auto layer_base = std::make_unique<Layer>("base");
+    auto layer_ground = std::make_unique<Layer>("ground", true);
+    auto layer_player = std::make_unique<Layer>("player", true);
+    auto layer_ui = std::make_unique<Layer>("ui");
 
-    root.AddChildren({ &layer_base, &layer_ground, &layer_player, &layer_ui});
+    MainCamera::create(WINDOW_W, WINDOW_H, Vec3{0.0f, 0.0f, 0});
 
-    Camera camera;
-    layer_base.AddChild(&camera);
-    
-    camera.h = WINDOW_H;
-    camera.w = WINDOW_W;
-    camera.transform.pos = Vec3::zero;
+    auto PlayerObj = std::make_unique<Object>();
+    PlayerObj->addComponent(std::make_unique<PlayerScript>());
+    PlayerObj->addComponent(
+        std::make_unique<RectRenderer>(
+            Rect(0.0f, 0.0f, 1.0f, 1.0f), 
+            Color(0,100,255)
+        )
+    );
 
-    Color clr = Color(50, 50, 50, 255);
+    layer_player->AddChild(std::move(PlayerObj));
 
-    Object platforms;
-    layer_ground.AddChild(&platforms);
-    platforms.AddChildren({
-        new Platform({0, WINDOW_H - 40}, (float)WINDOW_W, 40, clr, true),
-        new Platform({160, WINDOW_H - 160}, 200, 20, clr, true),
-        new Platform({420, WINDOW_H - 260}, 160, 20, clr, true),
-        new Platform({620, WINDOW_H - 360}, 120, 20, clr, true),
-        new Platform({40, WINDOW_H - 300}, 110, 20, clr, true)
+    root->AddChildren({ 
+        std::move(layer_base), 
+        std::move(layer_ground), 
+        std::move(layer_player), 
+        std::move(layer_ui)
     });
-
-
-    Object PlayerObj;
-    PlayerScript* pscript = new PlayerScript();
-    PlayerObj.addComponent(pscript);
-    const Color* pclr = new Color(0,100,255);
-    const Rect* rectBody = new Rect(0, 0, 25, 25);
-    RectRenderer* pbody = new RectRenderer(*rectBody, *pclr);
-    PlayerObj.addComponent(pbody);
-
 
     bool running = true;
     TimeManager::InitTick();

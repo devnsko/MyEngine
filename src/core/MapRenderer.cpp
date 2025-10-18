@@ -1,3 +1,4 @@
+#include "core/Camera.h"
 #include "core/MapRenderer.h"
 #include "core/Map.h"
 #include "core/TileType.h"
@@ -16,6 +17,7 @@ void MapRenderer::render(SDL_Renderer* renderer) {
         if (!tile->type) continue;
 
         const auto& type = *tile->type;
+
 
         SDL_SetRenderDrawColor(renderer, type.color.r, type.color.g, type.color.b, type.color.a);
         drawRect(renderer,

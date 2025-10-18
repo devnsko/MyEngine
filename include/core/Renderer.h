@@ -2,6 +2,7 @@
 #include "core/Component.h"
 #include <vector>
 #include <SDL2/SDL.h>
+#include "core/Camera.h"
 
 struct Renderer : Component {
     virtual void render(SDL_Renderer* renderer) = 0;

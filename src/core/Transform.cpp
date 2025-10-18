@@ -5,6 +5,8 @@
 Transform::Transform() 
     : pos({0, 0, 0}), scale({1, 1, 1}), rotate({0, 0, 0}) {}
 
+Transform::Transform(Vec3 pos) : pos(pos) {}
+
 Transform::Transform(Vec3 pos, Vec3 scale, Vec3 rotate)
     : pos(pos), scale(scale), rotate(rotate) {}
 
