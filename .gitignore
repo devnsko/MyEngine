@@ -1044,9 +1044,8 @@ dkms.conf
 # Raspberry Pi Pico disassembler file
 *.dis
 
-# Compiled files
+# Compiled files and other temp stuff
 camera
-game
 MyGame
 temp.txt
 minimal_mario
