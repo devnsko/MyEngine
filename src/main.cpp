@@ -1,29 +1,17 @@
-#include <string>        
+#include "core/Basics.h"
+
+#include "core/Physics.h"
+#include "core/RectRenderer.h"
+#include "core/SphereCollider.h"
+
 #include <utility>       
-#include <SDL2/SDL.h>
-#include <vector>
 #include <memory>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <typeinfo>
 #include <initializer_list>
-#include "core/Renderer.h"
-#include "core/Script.h"
-#include "core/Layer.h"
-#include "core/Vec3.h"
-#include "core/TimeManager.h"
 
-#include "core/Camera.h"
-#include "core/Map.h"
-#include "core/MapTile.h"
-#include "core/MapRenderer.h"
-#include "core/TileType.h"
-#include "core/RenderEngine.h"
-#include "core/ScriptEngine.h"
-
-#include "game/Platform.h"
-#include "game/PlayerScript.h"
 
 using namespace std;
 
@@ -56,18 +44,24 @@ int main(int argc, char** argv) {
     auto layer_player = std::make_unique<Layer>("player", true);
     auto layer_ui = std::make_unique<Layer>("ui");
 
-    MainCamera::create(WINDOW_W, WINDOW_H, Vec3{0.0f, 0.0f, 0});
+    MainCamera::create(WINDOW_W, WINDOW_H);
 
-    auto PlayerObj = std::make_unique<Object>();
-    PlayerObj->addComponent(std::make_unique<PlayerScript>());
-    PlayerObj->addComponent(
-        std::make_unique<RectRenderer>(
-            Rect(0.0f, 0.0f, 1.0f, 1.0f), 
-            Color(0,100,255)
-        )
-    );
+    auto physicsObj = make_unique<Object>();
+    physicsObj->addComponent(make_unique<Physics>());
+    physicsObj->addComponent(make_unique<RectRenderer>());
 
-    layer_player->AddChild(std::move(PlayerObj));
+    // auto ball = std::make_unique<Object>();
+    // auto physics = std::make_unique<Physics>();
+    // auto sphere = std::make_unique<SphereCollider>();
+
+    // sphere->radius = 1.0f;
+    // sphere->center = Vec3::zero;
+
+    // ball->addComponent(std::move(physics));
+    // ball->addComponent(std::move(sphere));
+    // layer_player->AddChild(std::move(ball));
+
+    layer_player->AddChild(std::move(physicsObj));
 
     root->AddChildren({ 
         std::move(layer_base), 
@@ -86,11 +80,13 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_QUIT) running = false;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
         }
-        ScriptEngine();
-
-
         // timing
         TimeManager::UpdateTick();
+        
+        ScriptEngine();
+
+        // Calculate Physics
+        PhysicsWorld::Step(TimeManager::dt);
 
         // Rendering
         RenderEngine(ren);

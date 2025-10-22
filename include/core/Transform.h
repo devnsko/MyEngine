@@ -7,7 +7,7 @@ struct Transform : public Component {
     Vec3 scale;
     Vec3 rotate;
 
-    const Vec3 globalPos();
+    Vec3 globalPos() const;
 
     Transform();
     Transform(Vec3 pos);

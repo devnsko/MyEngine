@@ -14,7 +14,7 @@ struct Camera : public Object {
 
 class MainCamera {
 public:
-    static void create(int w, int h, Vec3 pos) {
+    static void create(int w = 800, int h = 600, Vec3 pos = Vec3{0.0f, 0.0f, 0.0f}) {
         instance = std::make_unique<Camera>(w, h, pos);
     }
     static Camera* get() { 

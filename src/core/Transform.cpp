@@ -47,7 +47,7 @@ void Transform::Scale(float s) {
     scale *= s;
 }
 
-const Vec3 Transform::globalPos() {
+Vec3 Transform::globalPos() const {
     Vec3 gPos = pos;
     if (object == nullptr) return gPos;
     Object* parent = object->parent;

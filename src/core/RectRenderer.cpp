@@ -7,9 +7,6 @@
 #include "core/Object.h"
 
 
-RectRenderer::RectRenderer()
-    : rect(0.0f, 0.0f, 1.0f, 1.0f), color(Color(255, 255, 255, 255)) {}
-
 RectRenderer::RectRenderer(const Rect& rect, const Color& color)
     : rect(rect), color(color) {}
 
